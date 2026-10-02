@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "528123319417",
+    "project_id": "business-king-6f7fa",
+    "storage_bucket": "business-king-6f7fa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:528123319417:android:8a68e1c1d2b7d9020130a8",
+        "android_client_info": {
+          "package_name": "com.example.first"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCbveRNOk2TK0mebjZONrbtrOI_HJFEv1g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
