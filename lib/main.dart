@@ -31,7 +31,7 @@ class BusinessKingApp extends StatelessWidget {
           seedColor: const Color(0xFF0D47A1),
         ),
       ),
-      home: const AuthScreen(),
+      home: const SplashScreen(),
     );
   }
 }

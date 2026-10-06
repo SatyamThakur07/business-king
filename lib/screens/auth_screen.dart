@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'splash_screen.dart';
+import 'home_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -42,6 +42,8 @@ class _AuthScreenState extends State<AuthScreen> {
         'playerName': user.displayName ?? 'Business King Player',
         'email': user.email ?? '',
         'about': 'Ready to build, trade and become the King!',
+        'coins': 200,
+        'diamonds': 0,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -115,7 +117,7 @@ class _AuthScreenState extends State<AuthScreen> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => const SplashScreen(),
+          builder: (_) => const HomeScreen(),
         ),
       );
     } on FirebaseAuthException catch (e) {

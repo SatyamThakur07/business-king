@@ -248,6 +248,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
                             names,
 
                             roomCode: '',
+                            isRanked: false,
                           ),
                     ),
                   );

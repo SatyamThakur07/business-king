@@ -1017,6 +1017,7 @@ class _GameStartingView extends StatelessWidget {
       playerCount: players.length,
       playerNames: playerNames,
       roomCode: roomCode,
+      isRanked: false,
     );
   }
 }
