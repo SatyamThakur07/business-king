@@ -41,6 +41,11 @@ dependencies:
   image_picker: ^1.2.3
   firebase_storage: ^13.6.0
   path_provider: ^2.1.6
+  agora_rtc_engine: ^6.6.4
+  permission_handler: 12.0.1
+  shared_preferences: ^2.5.5
+  share_plus: ^13.3.1
+  url_launcher: ^6.3.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -68,7 +73,7 @@ flutter:
     - assets/board/
     - assets/sounds/
     - assets/images/
-
+    - assets/avatars/
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
 

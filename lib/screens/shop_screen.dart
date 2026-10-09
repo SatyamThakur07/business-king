@@ -1,6 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'avatar_shop_screen.dart';
+import 'board_shop_screen.dart';
+import 'dice_shop_screen.dart';
+import 'special_item_shop_screen.dart';
+
 
 class ShopScreen extends StatefulWidget {
   const ShopScreen({super.key});
@@ -18,10 +23,10 @@ class _ShopScreenState extends State<ShopScreen> {
   static const Color darkBlue = Color(0xFF123B78);
 
   final List<String> _categories = [
-    'Dice Skins',
-    'Board Themes',
-    'Player Avatars',
-    'Special Items',
+    'AVATAR',
+    'BOARD',
+    'DICE',
+    'SPECIAL ITEM',
   ];
 
   Stream<int> _coinsStream() {
@@ -90,22 +95,31 @@ class _ShopScreenState extends State<ShopScreen> {
           ),
 
           SafeArea(
-            child: CustomScrollView(
-              physics: const BouncingScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: _buildHeader(),
-                ),
-                SliverToBoxAdapter(
-                  child: _buildCategoryTabs(),
-                ),
-                SliverToBoxAdapter(
-                  child: _buildSelectedCategory(),
-                ),
-                const SliverToBoxAdapter(
-                  child: SizedBox(height: 24),
-                ),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return Column(
+                  children: [
+                    SizedBox(
+                      height: constraints.maxHeight * 0.31,
+                      child: _buildHeader(),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                        child: Column(
+                          children: [
+                            _buildCategoryTabs(),
+                            const SizedBox(height: 6),
+                            Expanded(
+                              child: _buildSelectedCategory(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -128,7 +142,7 @@ class _ShopScreenState extends State<ShopScreen> {
             },
           ),
 
-          // Dark gradient at the top so the back button and balances remain clear.
+// Dark gradient at the top so the back button and balances remain clear.
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -142,15 +156,6 @@ class _ShopScreenState extends State<ShopScreen> {
                   ],
                 ),
               ),
-            ),
-          ),
-
-          Positioned(
-            left: 14,
-            top: 12,
-            child: _roundButton(
-              icon: Icons.arrow_back_rounded,
-              onTap: () => Navigator.pop(context),
             ),
           ),
 
@@ -290,68 +295,90 @@ class _ShopScreenState extends State<ShopScreen> {
         children: List.generate(
           _categories.length,
               (index) {
-            final selected = _selectedCategory == index;
-
             return Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _selectedCategory = index;
-                    });
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    height: 67,
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? const Color(0xFF0EA5FF)
-                          : const Color(0xFFEAF7FF),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: selected
-                            ? Colors.white
-                            : const Color(0xFFB4D8F2),
-                        width: selected ? 2.2 : 1.3,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: GestureDetector(
+                    onTap: () {
+                      switch (index) {
+                        case 0:
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AvatarShopScreen(),
+                            ),
+                          );
+                          break;
+                        case 1:
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const BoardShopScreen(),
+                            ),
+                          );
+                          break;
+                        case 2:
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const DiceShopScreen(),
+                            ),
+                          );
+                          break;
+                        case 3:
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const SpecialItemShopScreen(),
+                            ),
+                          );
+                          break;
+                      }
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 67,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEAF7FF),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: const Color(0xFFB4D8F2),
+                          width: 1.3,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x22000000),
+                            blurRadius: 5,
+                            offset: Offset(0, 3),
+                          ),
+                        ],
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: selected
-                              ? const Color(0x6600A8FF)
-                              : const Color(0x22000000),
-                          blurRadius: selected ? 12 : 5,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          _categoryIcon(index),
-                          size: 27,
-                          color: selected ? Colors.white : darkBlue,
-                        ),
-                        const SizedBox(height: 3),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            _categories[index],
-                            style: TextStyle(
-                              color: selected ? Colors.white : darkBlue,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 11,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            _categoryIcon(index),
+                            size: 27,
+                            color: darkBlue,
+                          ),
+                          const SizedBox(height: 3),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _categories[index],
+                              style: const TextStyle(
+                                color: darkBlue,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 11,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            );
-          },
+                ) );
+            },
         ),
       ),
     );
@@ -360,162 +387,103 @@ class _ShopScreenState extends State<ShopScreen> {
   IconData _categoryIcon(int index) {
     switch (index) {
       case 0:
-        return Icons.casino_rounded;
+        return Icons.person_rounded;
       case 1:
         return Icons.location_city_rounded;
       case 2:
-        return Icons.workspace_premium_rounded;
+        return Icons.casino_rounded;
       default:
         return Icons.auto_awesome_rounded;
     }
   }
 
   Widget _buildSelectedCategory() {
-    switch (_selectedCategory) {
-      case 0:
-        return _section(
-          title: 'DICE SKINS',
-          icon: Icons.casino_rounded,
-          items: const [
-            _ShopItem(
-              title: 'Classic',
-              price: 500,
-              currency: 'coins',
-              icon: Icons.casino_rounded,
-              accent: Color(0xFFB9E9FF),
-            ),
-            _ShopItem(
-              title: 'Gold Dice',
-              price: 1000,
-              currency: 'coins',
-              icon: Icons.casino_rounded,
-              accent: Color(0xFFFFD86A),
-            ),
-            _ShopItem(
-              title: 'Crystal Dice',
-              price: 300,
-              currency: 'diamonds',
-              icon: Icons.diamond_rounded,
-              accent: Color(0xFF66C9FF),
-            ),
-            _ShopItem(
-              title: 'Royal Dice',
-              price: 500,
-              currency: 'diamonds',
-              icon: Icons.workspace_premium_rounded,
-              accent: Color(0xFF626EEA),
-            ),
-          ],
-        );
+    const titles = ['AVATAR', 'BOARD', 'DICE', 'SPECIAL ITEM'];
+    const icons = [
+      Icons.person_rounded,
+      Icons.location_city_rounded,
+      Icons.casino_rounded,
+      Icons.auto_awesome_rounded,
+    ];
 
-      case 1:
-        return _section(
-          title: 'BOARD THEMES',
-          icon: Icons.location_city_rounded,
-          items: const [
-            _ShopItem(
-              title: 'Classic City',
-              price: 1000,
-              currency: 'coins',
-              icon: Icons.location_city_rounded,
-              accent: Color(0xFF65D7FF),
-            ),
-            _ShopItem(
-              title: 'World Landmarks',
-              price: 2500,
-              currency: 'coins',
-              icon: Icons.public_rounded,
-              accent: Color(0xFFFFC95C),
-            ),
-            _ShopItem(
-              title: 'Beach Resort',
-              price: 400,
-              currency: 'diamonds',
-              icon: Icons.beach_access_rounded,
-              accent: Color(0xFF64D9A4),
-            ),
-            _ShopItem(
-              title: 'Night City',
-              price: 600,
-              currency: 'diamonds',
-              icon: Icons.nightlight_round,
-              accent: Color(0xFF5D55B8),
-            ),
-          ],
-        );
+    return _emptyCategorySection(
+      title: titles[_selectedCategory],
+      icon: icons[_selectedCategory],
+    );
+  }
 
-      case 2:
-        return _section(
-          title: 'PLAYER AVATARS',
-          icon: Icons.workspace_premium_rounded,
-          items: const [
-            _ShopItem(
-              title: 'Bunny King',
-              price: 500,
-              currency: 'coins',
-              icon: Icons.pets_rounded,
-              accent: Color(0xFFFFD35C),
+  Widget _emptyCategorySection({
+    required String title,
+    required IconData icon,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: const Color(0xDDF0FAFF),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.90),
+          width: 1.5,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 9,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: darkBlue, size: 30),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: darkBlue,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          Icon(
+            icon,
+            color: const Color(0xFF8BCBEE),
+            size: 64,
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'ITEMS WILL BE ADDED HERE',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: darkBlue,
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.6,
             ),
-            _ShopItem(
-              title: 'Cool Guy',
-              price: 300,
-              currency: 'diamonds',
-              icon: Icons.person_rounded,
-              accent: Color(0xFF8ED8FF),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'This category is ready for shop items.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Color(0xFF5D789C),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
             ),
-            _ShopItem(
-              title: 'Fashion Girl',
-              price: 300,
-              currency: 'diamonds',
-              icon: Icons.person_rounded,
-              accent: Color(0xFFF49BD2),
-            ),
-            _ShopItem(
-              title: 'Street King',
-              price: 800,
-              currency: 'coins',
-              icon: Icons.person_rounded,
-              accent: Color(0xFF8496E8),
-            ),
-          ],
-        );
-
-      default:
-        return _section(
-          title: 'SPECIAL ITEMS',
-          icon: Icons.auto_awesome_rounded,
-          items: const [
-            _ShopItem(
-              title: 'Double Coins',
-              price: 1000,
-              currency: 'coins',
-              icon: Icons.attach_money_rounded,
-              accent: Color(0xFFFFD35C),
-            ),
-            _ShopItem(
-              title: 'Shield',
-              price: 200,
-              currency: 'diamonds',
-              icon: Icons.shield_rounded,
-              accent: Color(0xFF58BFFF),
-            ),
-            _ShopItem(
-              title: 'Lucky Spin Ticket',
-              price: 150,
-              currency: 'coins',
-              icon: Icons.local_activity_rounded,
-              accent: Color(0xFF8DCEFF),
-            ),
-            _ShopItem(
-              title: 'Extra Turn',
-              price: 250,
-              currency: 'diamonds',
-              icon: Icons.refresh_rounded,
-              accent: Color(0xFF76DFA0),
-            ),
-          ],
-        );
-    }
+          ),
+          const Spacer(),
+        ],
+      ),
+    );
   }
 
   Widget _section({
@@ -524,7 +492,7 @@ class _ShopScreenState extends State<ShopScreen> {
     required List<_ShopItem> items,
   }) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 4),
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
         decoration: BoxDecoration(
@@ -722,3 +690,6 @@ class _ShopItem {
     required this.accent,
   });
 }
+
+
+

@@ -1,3 +1,4 @@
+
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -219,10 +220,15 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
+          backgroundColor: const Color(0xFFF5F7FA),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
           title: const Text(
             'Join Room 🎮',
             style: TextStyle(
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w900,
+              color: Colors.black,
             ),
           ),
 
@@ -232,10 +238,30 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
             maxLength: 6,
             autofocus: true,
 
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Room Code',
               hintText: 'Example: AB12CD',
-              border: OutlineInputBorder(),
+              labelStyle: const TextStyle(
+                color: Color(0xFF1565C0),
+                fontWeight: FontWeight.w700,
+              ),
+              hintStyle: const TextStyle(
+                color: Colors.black54,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(
+                  color: Color(0xFF1565C0),
+                  width: 2,
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(
+                  color: Color(0xFF607DAB),
+                  width: 2,
+                ),
+              ),
             ),
           ),
 
@@ -244,7 +270,13 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
               onPressed: () {
                 Navigator.pop(dialogContext);
               },
-              child: const Text('CANCEL'),
+              child: const Text(
+                'CANCEL',
+                style: TextStyle(
+                  color: Color(0xFF1565C0),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
 
             ElevatedButton(
@@ -268,7 +300,19 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
 
                 _joinRoom(roomCode);
               },
-              child: const Text('JOIN'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1565C0),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                'JOIN',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
             ),
           ],
         );
@@ -298,7 +342,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F5F9),
+      backgroundColor: const Color(0xFFF5F7FA),
 
       appBar: AppBar(
         title: const Text(
@@ -311,143 +355,155 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
         elevation: 0,
       ),
 
-      body: Padding(
-        padding: const EdgeInsets.all(22),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              keyboardDismissBehavior:
+              ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.all(22),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - 44,
+                ),
+                child: Column(
+                  children: [
+                    const SizedBox(height: 30),
 
-        child: Column(
-          children: [
-            const SizedBox(height: 30),
+                    const Icon(
+                      Icons.public,
+                      size: 80,
+                      color: Color(0xFF1565C0),
+                    ),
 
-            const Icon(
-              Icons.public,
-              size: 80,
-              color: Color(0xFF00695C),
-            ),
+                    const SizedBox(height: 20),
 
-            const SizedBox(height: 20),
+                    const Text(
+                      'PLAY ONLINE',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
 
-            const Text(
-              'PLAY ONLINE',
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w900,
+                    const SizedBox(height: 8),
+
+                    const Text(
+                      'Play Business King with friends\nfrom different devices.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.grey,
+                        fontSize: 15,
+                      ),
+                    ),
+
+                    const SizedBox(height: 45),
+
+                    // CREATE ROOM
+                    SizedBox(
+                      width: double.infinity,
+                      height: 60,
+
+                      child: ElevatedButton.icon(
+                        onPressed:
+                        _creatingRoom || _joiningRoom
+                            ? null
+                            : _createRoom,
+
+                        icon: _creatingRoom
+                            ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                            : const Icon(
+                          Icons.add_circle,
+                        ),
+
+                        label: Text(
+                          _creatingRoom
+                              ? 'CREATING ROOM...'
+                              : 'CREATE ROOM',
+
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1565C0),
+                          foregroundColor: Colors.white,
+
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // JOIN ROOM
+                    SizedBox(
+                      width: double.infinity,
+                      height: 60,
+
+                      child: OutlinedButton.icon(
+                        onPressed:
+                        _creatingRoom || _joiningRoom
+                            ? null
+                            : _showJoinRoomDialog,
+
+                        icon: const Icon(
+                          Icons.login,
+                        ),
+
+                        label: Text(
+                          _joiningRoom
+                              ? 'JOINING ROOM...'
+                              : 'JOIN ROOM',
+
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF1565C0),
+
+                          side: const BorderSide(
+                            color: Color(0xFF1565C0),
+                            width: 2,
+                          ),
+
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 35),
+
+                    const Text(
+                      '2–6 players • Online',
+                      style: TextStyle(
+                        color: Colors.grey,
+                        fontSize: 13,
+                      ),
+                    ),
+
+                    const SizedBox(height: 15),
+                  ],
+                ),
               ),
-            ),
-
-            const SizedBox(height: 8),
-
-            const Text(
-              'Play Business King with friends\nfrom different devices.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 15,
-              ),
-            ),
-
-            const SizedBox(height: 45),
-
-            // CREATE ROOM
-            SizedBox(
-              width: double.infinity,
-              height: 60,
-
-              child: ElevatedButton.icon(
-                onPressed:
-                _creatingRoom || _joiningRoom
-                    ? null
-                    : _createRoom,
-
-                icon: _creatingRoom
-                    ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-                    : const Icon(
-                  Icons.add_circle,
-                ),
-
-                label: Text(
-                  _creatingRoom
-                      ? 'CREATING ROOM...'
-                      : 'CREATE ROOM',
-
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF00695C),
-                  foregroundColor: Colors.white,
-
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            // JOIN ROOM
-            SizedBox(
-              width: double.infinity,
-              height: 60,
-
-              child: OutlinedButton.icon(
-                onPressed:
-                _creatingRoom || _joiningRoom
-                    ? null
-                    : _showJoinRoomDialog,
-
-                icon: const Icon(
-                  Icons.login,
-                ),
-
-                label: Text(
-                  _joiningRoom
-                      ? 'JOINING ROOM...'
-                      : 'JOIN ROOM',
-
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF00695C),
-
-                  side: const BorderSide(
-                    color: Color(0xFF00695C),
-                    width: 2,
-                  ),
-
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
-            ),
-
-            const Spacer(),
-
-            const Text(
-              '2–6 players • Online',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 13,
-              ),
-            ),
-
-            const SizedBox(height: 15),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -607,7 +663,7 @@ class LobbyScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F5F9),
+      backgroundColor: const Color(0xFFF5F7FA),
 
       appBar: AppBar(
         title: const Text(
@@ -772,7 +828,7 @@ class LobbyScreen extends StatelessWidget {
 
                       decoration: BoxDecoration(
                         color:
-                        const Color(0xFFE0F2F1),
+                        const Color(0xFFE8F1FF),
                         borderRadius:
                         BorderRadius.circular(20),
                       ),
@@ -952,7 +1008,7 @@ class LobbyScreen extends StatelessWidget {
 
                     decoration: BoxDecoration(
                       color:
-                      const Color(0xFFE0F2F1),
+                      const Color(0xFFE8F1FF),
                       borderRadius:
                       BorderRadius.circular(16),
                     ),

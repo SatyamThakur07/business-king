@@ -4,6 +4,8 @@ import 'dart:math';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:path_provider/path_provider.dart';
@@ -133,8 +135,11 @@ class _BusinessBoardScreenState
   late List<int> jailTurns;
 
   Timer? _rankedTimer;
+  Timer? _notificationTimer;
   int _rankedSecondsRemaining = 900;
   bool _rankedTimeOver = false;
+  bool _soundEnabled = true;
+  String? _gameNotification;
 
   List<int> _rankedEliminatedPlayers = [];
   bool _rankedRewardsGiven = false;
@@ -165,12 +170,18 @@ class _BusinessBoardScreenState
   bool _isSendingMessage = false;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
   _gameSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+  _boardThemeSubscription;
   final String currentUserId =
       FirebaseAuth.instance.currentUser?.uid ?? '';
   String currentTurnUid = '';
   String? _localProfileImagePath;
   String? _selectedAvatarPath;
   List<Map<String, dynamic>> _roomPlayerData = [];
+
+  // The board shop stores the selected skin in players/{uid}.equippedBoard.
+  // Classic is the exact original board and is the safe fallback.
+  String _equippedBoardId = 'classic';
   Future<void> _syncGameState() async {
     if (widget.roomCode.isEmpty) return;
 
@@ -195,9 +206,17 @@ class _BusinessBoardScreenState
   @override
   void initState() {
     super.initState();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ));
 
-    _startBackgroundMusic();
+    _loadSoundPreference();
     _loadCurrentProfileImage();
+    _listenToEquippedBoard();
 
     // =====================================================
     // INITIAL LOCAL GAME STATE
@@ -259,6 +278,79 @@ class _BusinessBoardScreenState
       });
     } catch (e) {
       debugPrint('Board profile image load error: $e');
+    }
+  }
+
+  void _listenToEquippedBoard() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    _boardThemeSubscription = FirebaseFirestore.instance
+        .collection('players')
+        .doc(user.uid)
+        .snapshots()
+        .listen((snapshot) {
+      final data = snapshot.data();
+      final equipped = data?['equippedBoard']?.toString();
+
+      // If the field does not exist, or contains an unknown value,
+      // keep the original Classic board.
+      final nextBoard = const {
+        'classic',
+        'emerald',
+        'royal_purple',
+        'ruby',
+      }.contains(equipped)
+          ? equipped!
+          : 'classic';
+
+      if (!mounted || nextBoard == _equippedBoardId) return;
+
+      setState(() {
+        _equippedBoardId = nextBoard;
+      });
+    });
+  }
+
+  Color _boardPrimaryColor() {
+    switch (_equippedBoardId) {
+      case 'emerald':
+        return const Color(0xFF087A58);
+      case 'royal_purple':
+        return const Color(0xFF6934B8);
+      case 'ruby':
+        return const Color(0xFF9B1831);
+      case 'classic':
+      default:
+        return const Color(0xFF0A4D9C);
+    }
+  }
+
+  Color _boardSecondaryColor() {
+    switch (_equippedBoardId) {
+      case 'emerald':
+        return const Color(0xFF033D2D);
+      case 'royal_purple':
+        return const Color(0xFF281052);
+      case 'ruby':
+        return const Color(0xFF4A0714);
+      case 'classic':
+      default:
+        return const Color(0xFF062B59);
+    }
+  }
+
+  Color _boardAccentColor() {
+    switch (_equippedBoardId) {
+      case 'emerald':
+        return const Color(0xFF42F5B5);
+      case 'royal_purple':
+        return const Color(0xFFD19CFF);
+      case 'ruby':
+        return const Color(0xFFFF7182);
+      case 'classic':
+      default:
+        return const Color(0xFF0A65C8);
     }
   }
 
@@ -357,7 +449,9 @@ class _BusinessBoardScreenState
   }
   @override
   void dispose() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _gameSubscription?.cancel();
+    _boardThemeSubscription?.cancel();
 
     _bgPlayer.stop();
     _chatController.dispose();
@@ -365,12 +459,149 @@ class _BusinessBoardScreenState
     _movePlayer.dispose();
     _bgPlayer.dispose();
     _rankedTimer?.cancel();
+    _notificationTimer?.cancel();
     super.dispose();
   }
+  Future<void> _loadSoundPreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    final enabled = prefs.getBool('business_king_sound_enabled') ?? true;
+    if (!mounted) return;
+    setState(() => _soundEnabled = enabled);
+    if (enabled) {
+      await _startBackgroundMusic();
+    }
+  }
+
+  Future<void> _setSoundEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('business_king_sound_enabled', enabled);
+    if (!mounted) return;
+    setState(() => _soundEnabled = enabled);
+    if (enabled) {
+      await _startBackgroundMusic();
+    } else {
+      await _bgPlayer.stop();
+      await _dicePlayer.stop();
+      await _movePlayer.stop();
+    }
+  }
+
   Future<void> _startBackgroundMusic() async {
+    if (!_soundEnabled) return;
     await _bgPlayer.setReleaseMode(ReleaseMode.loop);
     await _bgPlayer.play(
       AssetSource('sounds/background.mp3'),
+    );
+  }
+
+  void _showGameNotification(String message) {
+    if (!mounted) return;
+    _notificationTimer?.cancel();
+    setState(() => _gameNotification = message);
+    _notificationTimer = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted) setState(() => _gameNotification = null);
+    });
+  }
+
+  Widget _gameTimerBadge() {
+    final total = _rankedSecondsRemaining.clamp(0, 5999);
+    final minutes = total ~/ 60;
+    final seconds = total % 60;
+    final text = widget.isRanked
+        ? '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}'
+        : 'FREE';
+    return Container(
+      width: 61,
+      height: 43,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0E71C6), Color(0xFF062F68)],
+        ),
+        border: Border.all(color: const Color(0xFF20B5FF), width: 1.2),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.timer_rounded, color: Color(0xFFFFD166), size: 16),
+          Text(
+            text,
+            style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w900),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) => SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+              decoration: const BoxDecoration(
+                color: Color(0xFF082A66),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 45, height: 5,
+                    decoration: BoxDecoration(
+                      color: Colors.white30,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const Icon(Icons.settings_rounded, color: Color(0xFFFFD166), size: 26),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text('SETTINGS', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close_rounded, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(.08),
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: SwitchListTile(
+                      value: _soundEnabled,
+                      onChanged: (value) async {
+                        await _setSoundEnabled(value);
+                        setSheetState(() {});
+                      },
+                      activeColor: const Color(0xFFFFD166),
+                      secondary: Icon(
+                        _soundEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                        color: const Color(0xFFFFD166),
+                      ),
+                      title: const Text('GAME SOUND', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+                      subtitle: Text(
+                        _soundEnabled ? 'Music and game sound are ON' : 'Music and game sound are OFF',
+                        style: const TextStyle(color: Colors.white60, fontSize: 11),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
   void _startRankedTimer() {
@@ -421,11 +652,7 @@ class _BusinessBoardScreenState
     if (message.isEmpty || _isSendingMessage) return;
 
     if (widget.roomCode.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Chat is available in online games only.'),
-        ),
-      );
+      _showGameNotification('Chat is available in online games only.');
       return;
     }
 
@@ -453,11 +680,7 @@ class _BusinessBoardScreenState
       _chatController.clear();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Message failed: $e'),
-          ),
-        );
+        _showGameNotification('Message failed: $e');
       }
     } finally {
       if (mounted) {
@@ -468,11 +691,7 @@ class _BusinessBoardScreenState
 
   void _openGameChat() {
     if (widget.roomCode.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Start an online room to use chat.'),
-        ),
-      );
+      _showGameNotification('Start an online room to use chat.');
       return;
     }
 
@@ -695,31 +914,30 @@ class _BusinessBoardScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       backgroundColor: const Color(0xFF0B6FBD),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return Column(
-              children: [
-                _buildPremiumTopBar(),
-                _currentPlayerBar(),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 3),
-                    child: Center(
-                      child: AspectRatio(
-                        // Same tall proportion as the reference board.
-                        aspectRatio: 0.70,
-                        child: _buildBoard(),
-                      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          return Column(
+            children: [
+              _buildPremiumTopBar(),
+              _currentPlayerBar(),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(5, 2, 5, 2),
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 0.70,
+                      child: _buildBoard(),
                     ),
                   ),
                 ),
-                _diceArea(),
-              ],
-            );
-          },
-        ),
+              ),
+              _diceArea(),
+            ],
+          );
+        },
       ),
     );
   }
@@ -792,36 +1010,14 @@ class _BusinessBoardScreenState
             ),
           ),
           const SizedBox(width: 4),
+          _gameTimerBadge(),
+          const SizedBox(width: 4),
           _headerIconButton(
             icon: Icons.settings_rounded,
-            onPressed: _showSettingsComingSoon,
+            onPressed: _showSettings,
           ),
         ],
       ),
-    );
-  }
-
-  void _showSettingsComingSoon() {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text(
-            'SETTINGS',
-            style: TextStyle(fontWeight: FontWeight.w900),
-          ),
-          content: const Text(
-            'Settings are coming soon.',
-            style: TextStyle(fontSize: 15),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
     );
   }
 
@@ -901,111 +1097,257 @@ class _BusinessBoardScreenState
   // =======================================================
   // CURRENT PLAYER BAR
   // =======================================================
+  int _getPlayerPropertyValue(int playerIndex) {
+    int total = 0;
+
+    for (int position = 0; position < propertyOwners.length; position++) {
+      if (propertyOwners[position] != playerIndex) continue;
+
+      final property = gameProperties.firstWhere(
+            (p) => p.position == position,
+      );
+
+      total += property.price;
+
+      // Include the value of upgrades in the player's total wealth,
+      // matching the same wealth calculation used by ranked results.
+      if (propertyLevels[position] == 2) {
+        total += 500;
+      } else if (propertyLevels[position] == 3) {
+        total += 1300;
+      }
+    }
+
+    return total;
+  }
+
+  int _getPlayerTotalWealth(int playerIndex) {
+    return playerMoney[playerIndex] + _getPlayerPropertyValue(playerIndex);
+  }
+
   void _showPlayerDetails([int? playerIndex]) {
     final selectedPlayer = playerIndex ?? currentPlayer;
+
+    if (selectedPlayer < 0 || selectedPlayer >= playerMoney.length) {
+      return;
+    }
+
     final properties = gameProperties.where(
           (property) => propertyOwners[property.position] == selectedPlayer,
     ).toList();
 
-    int totalPropertyValue = 0;
-    for (final property in properties) {
-      totalPropertyValue += property.price;
-    }
+    final cash = playerMoney[selectedPlayer];
+    final propertyValue = _getPlayerPropertyValue(selectedPlayer);
+    final totalWealth = _getPlayerTotalWealth(selectedPlayer);
+    final playerName = selectedPlayer < widget.playerNames.length
+        ? widget.playerNames[selectedPlayer]
+        : 'Player ${selectedPlayer + 1}';
 
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text(
-            widget.playerNames[selectedPlayer],
-            style: const TextStyle(fontWeight: FontWeight.w900),
+          backgroundColor: const Color(0xFFF7FAFF),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+          contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+          title: Row(
+            children: [
+              _playerAvatar(selectedPlayer, size: 46),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      playerName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 18,
+                        color: Color(0xFF082F63),
+                      ),
+                    ),
+                    Text(
+                      'PLAYER ${selectedPlayer + 1}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.black54,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           content: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.55,
+              maxHeight: MediaQuery.of(context).size.height * 0.62,
             ),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'MONEY',
-                    style: TextStyle(
-                      color: Colors.grey,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '\$${playerMoney[selectedPlayer]}',
-                    style: const TextStyle(
-                      color: Colors.green,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'MY PROPERTIES',
-                    style: TextStyle(
-                      color: Colors.grey,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
                   const SizedBox(height: 8),
-                  if (properties.isEmpty)
-                    const Text(
-                      'No properties owned yet.',
-                      style: TextStyle(color: Colors.grey),
-                    )
-                  else
-                    ...properties.map(
-                          (property) => Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF0D73C9), Color(0xFF06396F)],
+                      ),
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'TOTAL WEALTH',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '\$$totalWealth',
+                          style: const TextStyle(
+                            color: Color(0xFF36F58E),
+                            fontSize: 27,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
                           children: [
-                            Text(property.name),
-                            Text(
-                              '\$${property.price}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
+                            Expanded(
+                              child: _playerDetailStat(
+                                'CASH',
+                                '\$$cash',
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _playerDetailStat(
+                                'PROPERTY',
+                                '\$$propertyValue',
                               ),
                             ),
                           ],
                         ),
-                      ),
+                      ],
                     ),
-                  const SizedBox(height: 15),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'PROPERTY VALUE',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        '\$$totalPropertyValue',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
                   ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'PURCHASED PROPERTIES',
+                    style: TextStyle(
+                      color: Color(0xFF082F63),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (properties.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'No properties purchased yet.',
+                        style: TextStyle(
+                          color: Colors.black54,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    )
+                  else
+                    ...properties.map((property) {
+                      final level = propertyLevels[property.position];
+                      final upgradeText = level >= 3
+                          ? 'LEVEL 3'
+                          : level == 2
+                          ? 'LEVEL 2'
+                          : 'LEVEL 1';
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 7),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEAF4FF),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFFB7D8F5),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.business_rounded,
+                              color: Color(0xFF0A65B4),
+                              size: 23,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    property.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xFF082F63),
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    upgradeText,
+                                    style: const TextStyle(
+                                      color: Colors.black54,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              '\$${property.price}',
+                              style: const TextStyle(
+                                color: Color(0xFF0A65B4),
+                                fontWeight: FontWeight.w900,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
                 ],
               ),
             ),
           ),
-
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('CLOSE'),
+              child: const Text(
+                'CLOSE',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
             ),
           ],
         );
@@ -1013,103 +1355,163 @@ class _BusinessBoardScreenState
     );
   }
 
+  Widget _playerDetailStat(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white60,
+              fontSize: 9,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _currentPlayerBar() {
-    final currentName = widget.playerNames.isNotEmpty
-        ? widget.playerNames[currentPlayer]
-        : 'Player 1';
-
-    return GestureDetector(
-      onTap: () => _showPlayerDetails(currentPlayer),
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 3, 12, 2),
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF0B64B5), Color(0xFF063D82)],
-          ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF1AAFFF), width: 1.3),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black45,
-              blurRadius: 6,
-              offset: Offset(0, 3),
-            ),
-          ],
+    final count = widget.playerCount >= 2 ? 2 : widget.playerCount;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0B64B5), Color(0xFF063D82)],
         ),
-        child: Row(
-          children: [
-            _playerAvatar(currentPlayer, size: 43),
-            const SizedBox(width: 8),
-            const Text('👑', style: TextStyle(fontSize: 21)),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'CURRENT TURN',
-                    style: TextStyle(
-                      color: Color(0xFFFFD52F),
-                      fontSize: 9,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  Text(
-                    currentName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(
-              Icons.account_balance_wallet_rounded,
-              color: Color(0xFF36F58E),
-              size: 21,
-            ),
-            const SizedBox(width: 3),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '\$${playerMoney[currentPlayer]}',
-                  style: const TextStyle(
-                    color: Color(0xFF36F58E),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            InkWell(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF1AAFFF), width: 1.2),
+      ),
+      child: Row(
+        children: [
+          ...List.generate(count, (index) {
+            return Expanded(
+              child: _playerTurnCard(index),
+            );
+          }),
+          const SizedBox(width: 4),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
               onTap: _openGameChat,
               borderRadius: BorderRadius.circular(11),
               child: Container(
-                width: 40,
-                height: 40,
+                width: 48,
+                height: 72,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: const Color(0xFF063D82),
                   borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: const Color(0xFF238FD1),
+                    width: 1.2,
+                  ),
                 ),
                 child: const Icon(
                   Icons.chat_bubble_rounded,
-                  color: Color(0xFF0A55A0),
+                  color: Colors.white,
                   size: 25,
                 ),
               ),
             ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _playerTurnCard(int playerIndex) {
+    final isTurn = currentPlayer == playerIndex;
+    final name = playerIndex < widget.playerNames.length
+        ? widget.playerNames[playerIndex]
+        : 'Player ${playerIndex + 1}';
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _showPlayerDetails(playerIndex),
+        borderRadius: BorderRadius.circular(11),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          decoration: BoxDecoration(
+            color: isTurn ? const Color(0xFF0E78D1) : const Color(0xFF052F67),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: isTurn ? const Color(0xFFFFD52F) : const Color(0xFF238FD1),
+              width: isTurn ? 2 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              _playerAvatar(playerIndex, size: 42),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isTurn ? 'CURRENT TURN' : 'PLAYER ${playerIndex + 1}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isTurn ? const Color(0xFFFFD52F) : Colors.white60,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      '\$${playerMoney[playerIndex]}',
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: Color(0xFF36F58E),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isTurn)
+                const Icon(
+                  Icons.play_arrow_rounded,
+                  color: Color(0xFFFFD52F),
+                  size: 20,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1172,9 +1574,9 @@ class _BusinessBoardScreenState
   Widget _buildBoard() {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF0A4D9C),
+        color: _boardPrimaryColor(),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFF062B59), width: 5),
+        border: Border.all(color: _boardSecondaryColor(), width: 5),
         boxShadow: const [
           BoxShadow(
             color: Colors.black54,
@@ -1235,16 +1637,61 @@ class _BusinessBoardScreenState
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: const Color(0xFF0A65C8),
+                        color: _boardAccentColor(),
                         width: 3,
                       ),
                     ),
-                    child: Image.asset(
-                      'assets/images/business_board_bg.png',
-                      width: double.infinity,
-                      height: double.infinity,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.center,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          'assets/images/business_board_bg.png',
+                          width: double.infinity,
+                          height: double.infinity,
+                          fit: BoxFit.cover,
+                          alignment: Alignment.center,
+                        ),
+                        if (_gameNotification != null)
+                          Center(
+                            child: IgnorePointer(
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                constraints: const BoxConstraints(maxWidth: 280),
+                                margin: const EdgeInsets.symmetric(horizontal: 18),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xEE032F6C),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: const Color(0xFF69D5FF),
+                                    width: 1.4,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Colors.black54,
+                                      blurRadius: 10,
+                                      offset: Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: Text(
+                                  _gameNotification!,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -1325,7 +1772,7 @@ class _BusinessBoardScreenState
         color: color,
         borderRadius: BorderRadius.circular(7),
         border: Border.all(
-          color: const Color(0xFF062C5E),
+          color: _boardSecondaryColor(),
           width: 2,
         ),
         boxShadow: const [
@@ -1950,14 +2397,7 @@ class _BusinessBoardScreenState
     await _syncGameState();
 
     Navigator.pop(context);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${property.name} sold for \$$sellPrice',
-        ),
-      ),
-    );
+    _showGameNotification('${property.name} sold for \$${sellPrice}');
   }
 
 
@@ -2678,14 +3118,7 @@ class _BusinessBoardScreenState
 
       final remaining = jailTurns[currentPlayer];
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${widget.playerNames[currentPlayer]} is in JAIL! '
-                'Turn skipped. $remaining turns remaining.',
-          ),
-        ),
-      );
+      _showGameNotification('${widget.playerNames[currentPlayer]} is in JAIL! Turn skipped. $remaining turns remaining.');
 
       await Future.delayed(
         const Duration(milliseconds: 700),
@@ -2789,13 +3222,7 @@ class _BusinessBoardScreenState
         _checkBankruptcy(movingPlayer);
 
         if (playerBankrupt[movingPlayer]) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                '${widget.playerNames[movingPlayer]} is BANKRUPT!',
-              ),
-            ),
-          );
+          _showGameNotification('${widget.playerNames[movingPlayer]} is BANKRUPT!');
         }
       }
 
@@ -2870,14 +3297,10 @@ class _BusinessBoardScreenState
 
       _checkBankruptcy(movingPlayer);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            playerBankrupt[movingPlayer]
-                ? '${widget.playerNames[movingPlayer]} is BANKRUPT!'
-                : '🛂 TRAVELLING: ₹1,500 Custom Duty paid!',
-          ),
-        ),
+      _showGameNotification(
+        playerBankrupt[movingPlayer]
+            ? '${widget.playerNames[movingPlayer]} is BANKRUPT!'
+            : '🛂 TRAVELLING: ₹1,500 Custom Duty paid!',
       );
     }
 
@@ -2944,16 +3367,7 @@ class _BusinessBoardScreenState
         ? widget.playerCount - 1
         : currentPlayer - 1;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration:
-        const Duration(milliseconds: 900),
-
-        content: Text(
-          '${widget.playerNames[previousPlayer]} moved $total spaces',
-        ),
-      ),
-    );
+    _showGameNotification('${widget.playerNames[previousPlayer]} moved $total spaces');
   }
   void _showTradeDialog(int propertyPosition, int owner) {
     final property = gameProperties.firstWhere(
@@ -3070,24 +3484,12 @@ class _BusinessBoardScreenState
                 int.tryParse(priceController.text.trim());
 
                 if (price == null || price <= 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Please enter a valid trade price.',
-                      ),
-                    ),
-                  );
+                  _showGameNotification('Please enter a valid trade price.');
                   return;
                 }
 
                 if (playerMoney[buyer] < price) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Buyer does not have enough money.',
-                      ),
-                    ),
-                  );
+                  _showGameNotification('Buyer does not have enough money.');
                   return;
                 }
 
@@ -3103,15 +3505,7 @@ class _BusinessBoardScreenState
 
                 priceController.dispose();
                 Navigator.pop(context);
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      '${property.name} traded to '
-                          '${widget.playerNames[buyer]} for \$$price',
-                    ),
-                  ),
-                );
+                _showGameNotification('${property.name} traded to ${widget.playerNames[buyer]} for \$${price}');
               },
               child: const Text('CONFIRM TRADE'),
             ),
@@ -3152,14 +3546,7 @@ class _BusinessBoardScreenState
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${widget.playerNames[player]} bought ${property.name} '
-              'for \$${property.price}',
-        ),
-      ),
-    );
+    _showGameNotification('${widget.playerNames[player]} bought ${property.name} for \$${property.price}');
   }
   Future<void> _showPropertyPopup(
       int position,
@@ -3458,11 +3845,7 @@ class _BusinessBoardScreenState
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-      ),
-    );
+    _showGameNotification(message);
 
     await Future.delayed(
       const Duration(milliseconds: 500),
@@ -3664,11 +4047,7 @@ class _BusinessBoardScreenState
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-      ),
-    );
+    _showGameNotification(message);
 
     await Future.delayed(
       const Duration(milliseconds: 500),
@@ -3844,14 +4223,7 @@ class _BusinessBoardScreenState
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${widget.playerNames[player]} is in JAIL! '
-              '⏳ Misses 3 turns.',
-        ),
-      ),
-    );
+    _showGameNotification('${widget.playerNames[player]} is in JAIL! ⏳ Misses 3 turns.');
 
     await Future.delayed(
       const Duration(milliseconds: 500),
@@ -3892,13 +4264,7 @@ class _BusinessBoardScreenState
 
                   Navigator.pop(context);
 
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        '🚔 Jail fine of \$2500 paid.',
-                      ),
-                    ),
-                  );
+                  _showGameNotification('🚔 Jail fine of \$2500 paid.');
                 },
                 child: const Text('PAY \$2500'),
               ),
@@ -3908,13 +4274,7 @@ class _BusinessBoardScreenState
               onPressed: () {
                 Navigator.pop(context);
 
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      '⏳ You must miss 3 turns.',
-                    ),
-                  ),
-                );
+                _showGameNotification('⏳ You must miss 3 turns.');
               },
               child: const Text('MISS 3 TURNS'),
             ),

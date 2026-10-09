@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'ranked_matchmaking_screen.dart';
+
 class RankedMatchScreen extends StatefulWidget {
   const RankedMatchScreen({super.key});
 
@@ -19,10 +20,14 @@ class _RankedMatchScreenState extends State<RankedMatchScreen> {
           'RANKED MATCH',
           style: TextStyle(
             fontWeight: FontWeight.w900,
+            color: Colors.black,
           ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        iconTheme: const IconThemeData(
+          color: Colors.black,
+        ),
       ),
       body: Padding(
         padding: const EdgeInsets.all(22),
@@ -36,6 +41,7 @@ class _RankedMatchScreenState extends State<RankedMatchScreen> {
               style: TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.w900,
+                color: Colors.black,
               ),
             ),
 
@@ -44,7 +50,7 @@ class _RankedMatchScreenState extends State<RankedMatchScreen> {
             const Text(
               'Select how many players will be in the match.',
               style: TextStyle(
-                color: Colors.grey,
+                color: Colors.black54,
                 fontSize: 15,
               ),
             ),
@@ -74,13 +80,13 @@ class _RankedMatchScreenState extends State<RankedMatchScreen> {
                     child: Container(
                       decoration: BoxDecoration(
                         color: selected
-                            ? const Color(0xFFE85D04)
+                            ? const Color(0xFF1565C0)
                             : Colors.white,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: selected
-                              ? const Color(0xFFE85D04)
-                              : Colors.grey.shade300,
+                              ? const Color(0xFF0D47A1)
+                              : Colors.black12,
                           width: 2,
                         ),
                         boxShadow: [
@@ -99,7 +105,7 @@ class _RankedMatchScreenState extends State<RankedMatchScreen> {
                             size: 38,
                             color: selected
                                 ? Colors.white
-                                : const Color(0xFFE85D04),
+                                : const Color(0xFF1565C0),
                           ),
 
                           const SizedBox(height: 10),
@@ -123,7 +129,7 @@ class _RankedMatchScreenState extends State<RankedMatchScreen> {
                                 fontSize: 12,
                                 color: selected
                                     ? Colors.white70
-                                    : Colors.grey,
+                                    : Colors.black54,
                               ),
                             ),
                           ],
@@ -161,8 +167,9 @@ class _RankedMatchScreenState extends State<RankedMatchScreen> {
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFE85D04),
+                  backgroundColor: const Color(0xFF1565C0),
                   foregroundColor: Colors.white,
+                  elevation: 3,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),

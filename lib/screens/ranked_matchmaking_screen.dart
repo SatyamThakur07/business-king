@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'business_board_screen.dart';
+
 class RankedMatchmakingScreen extends StatefulWidget {
   final int playerCount;
 
@@ -57,7 +58,7 @@ class _RankedMatchmakingScreenState
         foundPlayers >= widget.playerCount;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF100A06),
+      backgroundColor: const Color(0xFF050B14),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
@@ -80,7 +81,7 @@ class _RankedMatchmakingScreenState
                   ? Icons.check_circle_rounded
                   : Icons.search_rounded,
               size: 75,
-              color: const Color(0xFFFF6A00),
+              color: const Color(0xFF1565C0),
             ),
 
             const SizedBox(height: 20),
@@ -115,7 +116,7 @@ class _RankedMatchmakingScreenState
               name: 'YOU',
               subtitle: 'PLAYER',
               icon: Icons.person_rounded,
-              color: const Color(0xFFFF6A00),
+              color: const Color(0xFF2196F3),
               isBot: false,
             ),
 
@@ -141,15 +142,13 @@ class _RankedMatchmakingScreenState
                         ? Icons.smart_toy_rounded
                         : Icons.hourglass_empty_rounded,
                     color: isFound
-                        ? const Color(0xFFFFA726)
+                        ? const Color(0xFF64B5F6)
                         : Colors.white24,
                     isBot: isFound,
                   ),
                 );
               },
             ),
-
-
 
             if (!matchFound)
               Text(
@@ -172,28 +171,32 @@ class _RankedMatchmakingScreenState
                       'You',
                     ];
 
-                    for (int i = 1; i < widget.playerCount; i++) {
+                    for (int i = 1;
+                    i < widget.playerCount;
+                    i++) {
                       names.add('Rival Bot $i');
                     }
 
                     Navigator.pushReplacement(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => BusinessBoardScreen(
-                          playerCount: widget.playerCount,
-                          playerNames: names,
-                          roomCode: '',
-                          isRanked: true,
-                        ),
+                        builder: (context) =>
+                            BusinessBoardScreen(
+                              playerCount: widget.playerCount,
+                              playerNames: names,
+                              roomCode: '',
+                              isRanked: true,
+                            ),
                       ),
                     );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor:
-                    const Color(0xFFFF6A00),
+                    const Color(0xFF1565C0),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius:
+                      BorderRadius.circular(16),
                     ),
                   ),
                   child: const Text(
@@ -224,7 +227,7 @@ class _RankedMatchmakingScreenState
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFF21140D),
+        color: const Color(0xFF0D1624),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: color.withOpacity(0.35),
@@ -288,7 +291,8 @@ class _RankedMatchmakingScreenState
               ),
               decoration: BoxDecoration(
                 color: color.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius:
+                BorderRadius.circular(8),
               ),
               child: Text(
                 'BOT',
@@ -302,7 +306,7 @@ class _RankedMatchmakingScreenState
           else
             const Icon(
               Icons.verified_rounded,
-              color: Color(0xFFFFD166),
+              color: Colors.white,
               size: 20,
             ),
         ],
