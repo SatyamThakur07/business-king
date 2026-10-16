@@ -12,3 +12,16 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Generated APK and App Bundle files
+*.apk
+*.aab
+
+# Flutter build output
+/build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Android build output
+/android/.gradle/
+/android/app/build/
