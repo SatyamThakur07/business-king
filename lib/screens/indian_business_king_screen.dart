@@ -17,13 +17,16 @@ class _IndianBusinessKingScreenState extends State<IndianBusinessKingScreen> {
 
   @override
   void dispose() {
-    for (final c in _names) { c.dispose(); }
+    for (final c in _names) {
+      c.dispose();
+    }
     super.dispose();
   }
 
   void _start() {
     if (_mode == 'online') {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const MultiplayerScreen()));
+      Navigator.push(context,
+          MaterialPageRoute(builder: (_) => const MultiplayerScreen()));
       return;
     }
     final count = _mode == 'computer' ? 2 : _players;
@@ -33,11 +36,14 @@ class _IndianBusinessKingScreenState extends State<IndianBusinessKingScreen> {
       if (_mode == 'computer' && i == 1) return 'Computer';
       return 'Player ${i + 1}';
     });
-    Navigator.push(context, MaterialPageRoute(builder: (_) => IndianBusinessBoardScreen(
-      playerCount: count,
-      playerNames: names,
-      againstComputer: _mode == 'computer',
-    )));
+    Navigator.push(context, MaterialPageRoute(builder: (_) =>
+        IndianBusinessBoardScreen(
+          playerCount: count,
+          playerNames: names,
+          roomCode: '',
+          isRanked: false,
+        )
+        ));
   }
 
   @override

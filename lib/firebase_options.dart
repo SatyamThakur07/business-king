@@ -63,6 +63,6 @@ class DefaultFirebaseOptions {
     messagingSenderId: '528123319417',
     projectId: 'business-king-6f7fa',
     storageBucket: 'business-king-6f7fa.firebasestorage.app',
-    iosBundleId: 'com.example.first',
+    iosBundleId: 'com.apkhustlers.businessking',
   );
 }

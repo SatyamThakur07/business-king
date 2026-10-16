@@ -122,7 +122,7 @@ class ChatInboxScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'Open your Friends List and send your first message!',
+                        'Open your Friends List and send your businessking message!',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white60),
                       ),

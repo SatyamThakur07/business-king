@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'shop_screen.dart';
@@ -19,7 +21,9 @@ import 'friends_list_screen.dart';
 import 'chat_inbox_screen.dart';
 import 'ranked_match_screen.dart';
 import 'ludo_king_screen.dart';
-
+import '../utils/game_sound.dart';
+import 'game_setup_screen.dart';
+import '../l10n/generated/app_localizations.dart';
 // BUSINESS KING - DARK ORANGE THEME
 
 const Color bg = Color(0xFF100A06);
@@ -253,8 +257,12 @@ class _HomeScreenState extends State<HomeScreen>
     );
 
     _loadSpinData();
-    _loadSoundPreference();
-
+    _loadSoundPreference().then((_) {
+      if (appSoundEnabled.value) {
+        GameSound.backgroundMusic();
+      }
+    });
+    GameSound.backgroundMusic();
     _spinTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
 
@@ -310,11 +318,63 @@ class _HomeScreenState extends State<HomeScreen>
     if (mounted) setState(() {});
   }
 
+
+
   Future<void> _setSoundEnabled(bool enabled) async {
     appSoundEnabled.value = enabled;
+
+    if (mounted) {
+      setState(() {});
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kSoundEnabledKey, enabled);
+
+      if (enabled) {
+        await GameSound.backgroundMusic();
+      } else {
+        await GameSound.stopBackgroundMusic();
+      }
+    } catch (e) {
+      debugPrint('Music setting error: $e');
+    }
+  }
+
+
+
+  Future<void> _showLanguageSettings() async {
+    final currentLocale = appLocale.value;
+    final selectedLanguage = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: panel,
+          title: const Text('SELECT LANGUAGE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(currentLocale.languageCode == 'en' ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: glowingGold),
+                title: const Text('English', style: TextStyle(color: Colors.white)),
+                onTap: () => Navigator.pop(dialogContext, 'en'),
+              ),
+              ListTile(
+                leading: Icon(currentLocale.languageCode == 'hi' ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: glowingGold),
+                title: const Text('हिन्दी (Hindi)', style: TextStyle(color: Colors.white)),
+                onTap: () => Navigator.pop(dialogContext, 'hi'),
+              ),
+            ],
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('CANCEL'))],
+        );
+      },
+    );
+    if (selectedLanguage == null || !mounted) return;
+    final newLocale = Locale(selectedLanguage);
+    appLocale.value = newLocale;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kSoundEnabledKey, enabled);
-    if (mounted) setState(() {});
+    await prefs.setString('app_language', selectedLanguage);
   }
 
   void _showSettings() {
@@ -365,21 +425,41 @@ class _HomeScreenState extends State<HomeScreen>
                     ],
                   ),
                   const SizedBox(height: 16),
+
+
                   _settingsTile(
-                    icon: appSoundEnabled.value
-                        ? Icons.volume_up_rounded
-                        : Icons.volume_off_rounded,
-                    title: 'Sound',
-                    subtitle: appSoundEnabled.value
-                        ? 'Game sound is ON'
-                        : 'Game sound is OFF',
-                    trailing: Switch(
-                      value: appSoundEnabled.value,
-                      activeColor: glowingGold,
-                      onChanged: _setSoundEnabled,
-                    ),
-                    onTap: () => _setSoundEnabled(!appSoundEnabled.value),
+                    icon: Icons.language_rounded,
+                    title: 'Language / भाषा',
+                    subtitle: appLocale.value.languageCode == 'hi' ? 'Current language: हिन्दी' : 'Current language: English',
+                    onTap: _showLanguageSettings,
                   ),
+
+                  ValueListenableBuilder<bool>(
+                    valueListenable: appSoundEnabled,
+                    builder: (context, soundEnabled, _) {
+                      return _settingsTile(
+                        icon: soundEnabled
+                            ? Icons.volume_up_rounded
+                            : Icons.volume_off_rounded,
+                        title: 'Sound',
+                        subtitle: soundEnabled
+                            ? 'Background music is ON'
+                            : 'Background music is OFF',
+                        trailing: Switch(
+                          value: soundEnabled,
+                          activeColor: glowingGold,
+                          onChanged: (value) {
+                            _setSoundEnabled(value);
+                          },
+                        ),
+                        onTap: () {
+                          _setSoundEnabled(!soundEnabled);
+                        },
+                      );
+                    },
+                  ),
+
+
                   _settingsTile(
                     icon: Icons.privacy_tip_rounded,
                     title: 'Privacy Policy',
@@ -762,9 +842,10 @@ class _HomeScreenState extends State<HomeScreen>
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const PlayerSelectionScreen(),
+        builder: (_) => const GameSetupScreen(playerCount: 2),
       ),
     );
+
     _restoreHomeFullscreen();
   }
 
@@ -1299,12 +1380,14 @@ class _HomeScreenState extends State<HomeScreen>
       Icons.person_rounded,
     ];
 
+    final l10n = AppLocalizations.of(context)!;
+
     final labels = [
-      'HOME',
-      'GAMES',
+      l10n.home.toUpperCase(),
+      l10n.games.toUpperCase(),
       'FRIENDS',
-      'SHOP',
-      'PROFILE',
+      l10n.shop.toUpperCase(),
+      l10n.profile.toUpperCase(),
     ];
 
     return Container(
@@ -1322,7 +1405,10 @@ class _HomeScreenState extends State<HomeScreen>
               return Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => selectedTab = index),
+                  onTap: () {
+                    GameSound.buttonClick();
+                    setState(() => selectedTab = index);
+                  },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 220),
                     margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -1436,7 +1522,10 @@ class _HomeScreenState extends State<HomeScreen>
                       color: glowingGold,
                       size: 30,
                     ),
-                    onTap: _openOffline,
+                    onTap: () {
+                      GameSound.buttonClick();
+                      _openOffline();
+                    },
                   ),
                   const SizedBox(height: 7),
                   _gameModeCard(
@@ -1446,7 +1535,9 @@ class _HomeScreenState extends State<HomeScreen>
                       color: glowingGold,
                       size: 30,
                     ),
+
                     onTap: () async {
+                      GameSound.buttonClick();
                       await Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -1464,7 +1555,10 @@ class _HomeScreenState extends State<HomeScreen>
                       color: Color(0xFF90A4AE),
                       size: 30,
                     ),
-                    onTap: _openMultiplayer,
+                    onTap: () {
+                      GameSound.buttonClick();
+                      _openMultiplayer();
+                    },
                   ),
                 ],
               ),
@@ -1496,7 +1590,10 @@ class _HomeScreenState extends State<HomeScreen>
       child: Row(
         children: [
           GestureDetector(
-            onTap: _openProfile,
+            onTap: () {
+              GameSound.buttonClick();
+              _openProfile();
+            },
             child: Container(
               width: 42,
               height: 42,
@@ -1508,10 +1605,9 @@ class _HomeScreenState extends State<HomeScreen>
                   BoxShadow(color: neon.withOpacity(0.35), blurRadius: 8),
                 ],
               ),
-              child: const Icon(
-                Icons.person_rounded,
-                color: Colors.white,
-                size: 26,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: _buildSavedProfileAvatar(),
               ),
             ),
           ),
@@ -1519,7 +1615,10 @@ class _HomeScreenState extends State<HomeScreen>
           _topIconButton(
             icon: Icons.question_mark_rounded,
             color: Colors.white,
-            onTap: _showHowToPlay,
+            onTap: () {
+              GameSound.buttonClick();
+              _showHowToPlay();
+            },
           ),
           const SizedBox(width: 2),
           Expanded(
@@ -1551,19 +1650,28 @@ class _HomeScreenState extends State<HomeScreen>
           _topIconButton(
             icon: Icons.shopping_cart_outlined,
             color: glowingGold,
-            onTap: () => setState(() => selectedTab = 3),
+            onTap: () {
+              GameSound.buttonClick();
+              setState(() => selectedTab = 3);
+            },
           ),
           const SizedBox(width: 4),
           _topIconButton(
             icon: Icons.autorenew_rounded,
             color: glowingGold,
-            onTap: _showSpinWheel,
+            onTap: () {
+              GameSound.buttonClick();
+              _showSpinWheel();
+            },
           ),
           const SizedBox(width: 4),
           _topIconButton(
             icon: Icons.settings_rounded,
             color: Colors.white70,
-            onTap: _showSettings,
+            onTap: () {
+              GameSound.buttonClick();
+              _showSettings();
+            },
           ),
         ],
       ),
@@ -1633,54 +1741,279 @@ class _HomeScreenState extends State<HomeScreen>
     required Widget icon,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        height: 60,
+    // Premium illustrated game-mode panels. Existing labels and callbacks stay unchanged.
+    final Color accent;
+    final List<Color> gradientColors;
+    final IconData secondaryIcon;
+
+    switch (label) {
+      case 'PASS N PLAY':
+        accent = const Color(0xFF16BFFF);
+        gradientColors = const [
+          Color(0xFF063B89), Color(0xFF0878D7), Color(0xFF031A4A),
+        ];
+        secondaryIcon = Icons.casino_rounded;
+        break;
+      case 'COMPUTER':
+        accent = const Color(0xFFFFC247);
+        gradientColors = const [
+          Color(0xFF8C3D00), Color(0xFFFFB51B), Color(0xFF3A1600),
+        ];
+        secondaryIcon = Icons.smart_toy_rounded;
+        break;
+      default:
+        accent = const Color(0xFF19F5D0);
+        gradientColors = const [
+          Color(0xFF00685F), Color(0xFF00BFA5), Color(0xFF003A45),
+        ];
+        secondaryIcon = Icons.groups_rounded;
+    }
+
+    final double cardHeight =
+    (MediaQuery.sizeOf(context).height * 0.108).clamp(82.0, 104.0);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(23),
         child: Container(
+          height: cardHeight,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: burntOrange, width: 2.2),
+            borderRadius: BorderRadius.circular(23),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: gradientColors,
+            ),
+            border: Border.all(color: accent, width: 2.2),
             boxShadow: [
-              BoxShadow(color: neon.withOpacity(0.30), blurRadius: 10),
+              BoxShadow(
+                color: accent.withOpacity(0.40),
+                blurRadius: 15,
+                spreadRadius: 1,
+                offset: const Offset(0, 3),
+              ),
+              const BoxShadow(
+                color: Colors.black54,
+                blurRadius: 8,
+                offset: Offset(0, 5),
+              ),
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(11),
-            child: Column(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
               children: [
-                Expanded(
-                  child: Container(
-                    width: double.infinity,
-                    color: const Color(0xFF1A0F08),
-                    alignment: Alignment.center,
-                    child: icon,
-                  ),
-                ),
-                Container(
-                  width: double.infinity,
-                  height: 22,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xFF1976D2),
-                        Color(0xFF0D47A1),
-                      ],
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.white.withOpacity(0.18),
+                          Colors.transparent,
+                          Colors.black.withOpacity(0.24),
+                        ],
+                        stops: const [0.0, 0.42, 1.0],
+                      ),
                     ),
                   ),
-                  alignment: Alignment.center,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14,
-                        shadows: [
-                          Shadow(color: Colors.black, blurRadius: 3),
+                ),
+                Positioned(
+                  left: -13,
+                  bottom: -27,
+                  child: Transform.rotate(
+                    angle: -0.20,
+                    child: Container(
+                      width: 150,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.22),
+                        border: Border.all(
+                          color: accent.withOpacity(0.60),
+                          width: 1.4,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: List.generate(
+                          5,
+                              (index) => Expanded(
+                            child: Container(
+                              margin: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: index.isEven
+                                    ? accent.withOpacity(0.22)
+                                    : Colors.white.withOpacity(0.08),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.16),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 4,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: cardHeight * 0.78,
+                              height: cardHeight * 0.78,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: accent.withOpacity(0.16),
+                                border: Border.all(
+                                  color: accent.withOpacity(0.65),
+                                  width: 1.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: accent.withOpacity(0.24),
+                                    blurRadius: 16,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Positioned(
+                              left: 3,
+                              bottom: 3,
+                              child: Transform.rotate(
+                                angle: -0.16,
+                                child: Icon(
+                                  secondaryIcon,
+                                  size: cardHeight * 0.37,
+                                  color: accent,
+                                  shadows: const [
+                                    Shadow(
+                                      color: Colors.black87,
+                                      blurRadius: 7,
+                                      offset: Offset(2, 3),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 0,
+                              top: 1,
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF07152E),
+                                  borderRadius: BorderRadius.circular(9),
+                                  border: Border.all(color: accent, width: 1.2),
+                                ),
+                                child: Icon(
+                                  Icons.casino_rounded,
+                                  color: Colors.white,
+                                  size: cardHeight * 0.20,
+                                ),
+                              ),
+                            ),
+                            Transform.translate(
+                              offset: const Offset(8, 2),
+                              child: IconTheme(
+                                data: IconThemeData(
+                                  color: Colors.white,
+                                  size: cardHeight * 0.47,
+                                  shadows: [
+                                    Shadow(
+                                      color: accent.withOpacity(0.85),
+                                      blurRadius: 12,
+                                    ),
+                                    const Shadow(
+                                      color: Colors.black87,
+                                      blurRadius: 5,
+                                      offset: Offset(2, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: icon,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 6,
+                      child: Container(
+                        margin: const EdgeInsets.fromLTRB(0, 10, 10, 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xE8071027),
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(
+                            color: accent.withOpacity(0.95),
+                            width: 1.6,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.35),
+                              blurRadius: 7,
+                              offset: const Offset(0, 3),
+                            ),
+                            BoxShadow(
+                              color: accent.withOpacity(0.13),
+                              blurRadius: 9,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 7),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: label == 'MULTIPLAYER' ? 19 : 22,
+                              letterSpacing: 0.7,
+                              fontWeight: FontWeight.w900,
+                              shadows: [
+                                Shadow(
+                                  color: accent.withOpacity(0.9),
+                                  blurRadius: 8,
+                                ),
+                                const Shadow(
+                                  color: Colors.black,
+                                  blurRadius: 4,
+                                  offset: Offset(1, 2),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  top: 2,
+                  child: Container(
+                    height: 1.4,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.transparent,
+                          Colors.white.withOpacity(0.72),
+                          Colors.transparent,
                         ],
                       ),
                     ),
@@ -1693,10 +2026,6 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     );
   }
-
-// ---------------------------------------------------------------------------
-// GAMES TAB
-// ---------------------------------------------------------------------------
 
   Widget _buildGames() {
     return LayoutBuilder(
@@ -1726,26 +2055,35 @@ class _HomeScreenState extends State<HomeScreen>
                 height: 58,
                 child: Row(
                   children: [
-                    Expanded(
+                    const Spacer(),
+                    SizedBox(
+                      width: 112,
                       child: StreamBuilder<int>(
                         stream: _coinsStream(),
-                        builder: (context, snapshot) => _buildCurrencyBox(
+                        builder: (context, snapshot) => _buildCompactCurrencyBox(
                           Icons.monetization_on_rounded,
                           (snapshot.data ?? 0).toString(),
                           glowingGold,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
+                    const SizedBox(width: 7),
+                    SizedBox(
+                      width: 100,
                       child: StreamBuilder<int>(
                         stream: _diamondsStream(),
-                        builder: (context, snapshot) => _buildCurrencyBox(
+                        builder: (context, snapshot) => _buildCompactCurrencyBox(
                           Icons.diamond_rounded,
                           (snapshot.data ?? 0).toString(),
                           const Color(0xFF40C4FF),
                         ),
                       ),
+                    ),
+                    const SizedBox(width: 7),
+                    _topIconButton(
+                      icon: Icons.settings_rounded,
+                      color: Colors.white,
+                      onTap: _showSettings,
                     ),
                   ],
                 ),
@@ -1783,51 +2121,36 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                     ),
                     const SizedBox(height: 22),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: _gameSelectionCard(
-                              title: 'INDIAN',
-                              subtitle: 'BUSINESS KING',
-                              icon: Icons.account_balance_rounded,
-                              colors: const [
-                                Color(0xFFFF8008),
-                                Color(0xFFFFC837),
-                              ],
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                    const IndianBusinessKingScreen(),
-                                  ),
-                                ).then((_) => _restoreHomeFullscreen());
-                              },
-                            ),
+                    _gameSelectionCard(
+                      title: 'INDIAN BUSINESS KING',
+                      subtitle: 'BUILD YOUR EMPIRE',
+                      icon: Icons.account_balance_rounded,
+                      accent: const Color(0xFFFF304F),
+                      onTap: () {
+                        GameSound.buttonClick();
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const IndianBusinessKingScreen(),
                           ),
-                          const SizedBox(height: 14),
-                          Expanded(
-                            child: _gameSelectionCard(
-                              title: 'LUDO KING',
-                              subtitle: 'CLASSIC BOARD GAME',
-                              icon: Icons.casino_rounded,
-                              colors: const [
-                                Color(0xFF11998E),
-                                Color(0xFF38EF7D),
-                              ],
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const LudoKingScreen(),
-                                  ),
-                                ).then((_) => _restoreHomeFullscreen());
-                              },
-                            ),
+                        ).then((_) => _restoreHomeFullscreen());
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    _gameSelectionCard(
+                      title: 'LUDO KING',
+                      subtitle: 'CLASSIC BOARD GAME',
+                      icon: Icons.casino_rounded,
+                      accent: const Color(0xFF39FF88),
+                      onTap: () {
+                        GameSound.buttonClick();
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LudoKingScreen(),
                           ),
-                        ],
-                      ),
+                        ).then((_) => _restoreHomeFullscreen());
+                      },
                     ),
                   ],
                 ),
@@ -1843,105 +2166,141 @@ class _HomeScreenState extends State<HomeScreen>
     required String title,
     required String subtitle,
     required IconData icon,
-    required List<Color> colors,
+    required Color accent,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: colors,
-            ),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withOpacity(0.85), width: 2),
-            boxShadow: [
-              BoxShadow(
-                color: colors.first.withOpacity(0.45),
-                blurRadius: 14,
-                spreadRadius: 1,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -18,
-                top: -24,
-                child: Icon(
-                  icon,
-                  size: 150,
-                  color: Colors.white.withOpacity(0.12),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.20),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(0.55),
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Icon(icon, color: Colors.white, size: 42),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.8,
-                              shadows: [Shadow(color: Colors.black45, blurRadius: 4)],
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            subtitle,
-                            style: TextStyle(
-                              color: Colors.white.withOpacity(0.90),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(
-                      Icons.play_circle_fill_rounded,
-                      color: Colors.white,
-                      size: 38,
-                    ),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: SizedBox(
+          height: 112,
+          width: double.infinity,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(19),
+              child: Ink(
+                decoration: BoxDecoration(
+                  color: const Color(0x99040A12),
+                  borderRadius: BorderRadius.circular(19),
+                  border: Border.all(color: accent.withOpacity(0.95), width: 1.7),
+                  boxShadow: [
+                    BoxShadow(color: accent.withOpacity(0.20), blurRadius: 15, spreadRadius: 1),
+                    BoxShadow(color: accent.withOpacity(0.08), blurRadius: 24),
                   ],
                 ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          color: accent.withOpacity(0.08),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: accent.withOpacity(0.55), width: 1),
+                        ),
+                        child: Icon(icon, color: accent, size: 32),
+                      ),
+                      const SizedBox(width: 13),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: Colors.white, fontSize: 15,
+                                    fontWeight: FontWeight.w900, letterSpacing: 0.45,
+                                    shadows: [Shadow(color: accent.withOpacity(0.45), blurRadius: 8)])),
+                            const SizedBox(height: 5),
+                            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: accent.withOpacity(0.95), fontSize: 9,
+                                    fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.play_circle_outline_rounded, color: accent, size: 29),
+                    ],
+                  ),
+                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _buildCompactCurrencyBox(IconData icon, String amount, Color color) {
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      decoration: BoxDecoration(
+        color: const Color(0xAA050811),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withOpacity(0.65), width: 1),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 17),
+          const SizedBox(width: 4),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(amount, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSavedProfileAvatar() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Icon(Icons.person_rounded, color: Colors.white, size: 26);
+    }
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('players').doc(user.uid).snapshots(),
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data();
+        final avatarPath = data?['avatarPath']?.toString();
+        final localPhotoName = data?['localPhotoName']?.toString();
+        if (localPhotoName != null && localPhotoName.isNotEmpty) {
+          return FutureBuilder<Directory>(
+            future: getApplicationDocumentsDirectory(),
+            builder: (context, directorySnapshot) {
+              final directory = directorySnapshot.data;
+              if (directory == null) return _profileFallbackIcon();
+              final file = File('${directory.path}/$localPhotoName');
+              return FutureBuilder<bool>(
+                future: file.exists(),
+                builder: (context, existsSnapshot) {
+                  if (existsSnapshot.data == true) {
+                    return Image.file(file, fit: BoxFit.cover, width: 42, height: 42,
+                        errorBuilder: (_, __, ___) => _profileFallbackIcon());
+                  }
+                  return _profileFallbackIcon();
+                },
+              );
+            },
+          );
+        }
+        if (avatarPath != null && avatarPath.isNotEmpty) {
+          return Image.asset(avatarPath, fit: BoxFit.cover, width: 42, height: 42,
+              errorBuilder: (_, __, ___) => _profileFallbackIcon());
+        }
+        return _profileFallbackIcon();
+      },
+    );
+  }
+
+  Widget _profileFallbackIcon() => const Center(
+    child: Icon(Icons.person_rounded, color: Colors.white, size: 26),
+  );
 
   void _openGameLanding(String title, IconData icon) {
     Navigator.push(
@@ -2207,7 +2566,10 @@ class _HomeScreenState extends State<HomeScreen>
 
 // INVITE BUTTON
                       GestureDetector(
-                        onTap: () => _comingSoon('Invite Friends'),
+                        onTap: () {
+                          GameSound.buttonClick();
+                          _shareGame();
+                        },
                         child: Container(
                           width: 190,
                           height: 56,

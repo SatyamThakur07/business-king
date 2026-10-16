@@ -4,7 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class SpecialItemShopScreen extends StatefulWidget {
-  const SpecialItemShopScreen({super.key});
+  final bool embedded;
+  const SpecialItemShopScreen({super.key, this.embedded = false});
 
   @override
   State<SpecialItemShopScreen> createState() => _SpecialItemShopScreenState();
@@ -89,10 +90,10 @@ class _SpecialItemShopScreenState extends State<SpecialItemShopScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF8FD9FF),
+      backgroundColor: widget.embedded ? Colors.transparent : const Color(0xFF8FD9FF),
       body: Stack(
         children: [
-          Positioned.fill(
+          if (!widget.embedded) Positioned.fill(
             child: Image.asset(
               'assets/images/shop_bg.png',
               fit: BoxFit.cover,
@@ -108,9 +109,10 @@ class _SpecialItemShopScreenState extends State<SpecialItemShopScreen> {
             ),
           ),
           SafeArea(
+            top: !widget.embedded,
             child: Column(
               children: [
-                Padding(
+                if (!widget.embedded) Padding(
                   padding: const EdgeInsets.fromLTRB(10, 10, 10, 7),
                   child: Row(
                     children: [
@@ -841,3 +843,5 @@ class _PawnPainter extends CustomPainter {
         oldDelegate.playerColor != playerColor;
   }
 }
+
+

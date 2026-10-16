@@ -3,7 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class DiceShopScreen extends StatefulWidget {
-  const DiceShopScreen({super.key});
+  final bool embedded;
+  const DiceShopScreen({super.key, this.embedded = false});
 
   @override
   State<DiceShopScreen> createState() => _DiceShopScreenState();
@@ -69,10 +70,10 @@ class _DiceShopScreenState extends State<DiceShopScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF8FD9FF),
+      backgroundColor: widget.embedded ? Colors.transparent : const Color(0xFF8FD9FF),
       body: Stack(
         children: [
-          Positioned.fill(
+          if (!widget.embedded) Positioned.fill(
             child: Image.asset(
               'assets/images/shop_bg.png',
               fit: BoxFit.cover,
@@ -88,9 +89,10 @@ class _DiceShopScreenState extends State<DiceShopScreen> {
             ),
           ),
           SafeArea(
+            top: !widget.embedded,
             child: Column(
               children: [
-                Padding(
+                if (!widget.embedded) Padding(
                   padding: const EdgeInsets.fromLTRB(10, 10, 10, 7),
                   child: Row(
                     children: [
@@ -381,3 +383,4 @@ class _ShopProduct {
     required this.emoji,
   });
 }
+

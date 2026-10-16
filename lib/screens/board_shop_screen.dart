@@ -1,10 +1,12 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../game/game_data.dart';
 
 class BoardShopScreen extends StatefulWidget {
-  const BoardShopScreen({super.key});
+  final bool embedded;
+  const BoardShopScreen({super.key, this.embedded = false});
 
   @override
   State<BoardShopScreen> createState() => _BoardShopScreenState();
@@ -201,10 +203,10 @@ class _BoardShopScreenState extends State<BoardShopScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF8FD9FF),
+      backgroundColor: widget.embedded ? Colors.transparent : const Color(0xFF8FD9FF),
       body: Stack(
         children: [
-          Positioned.fill(
+          if (!widget.embedded) Positioned.fill(
             child: Image.asset(
               'assets/images/shop_bg.png',
               fit: BoxFit.cover,
@@ -220,6 +222,7 @@ class _BoardShopScreenState extends State<BoardShopScreen> {
             ),
           ),
           SafeArea(
+            top: !widget.embedded,
             child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: _playerStream(),
               builder: (context, snapshot) {
@@ -232,10 +235,12 @@ class _BoardShopScreenState extends State<BoardShopScreen> {
 
                 return Column(
                   children: [
-                    _topBar(coins),
-                    const SizedBox(height: 6),
-                    _sectionHeader(),
-                    const SizedBox(height: 10),
+                    if (!widget.embedded) ...[
+                      _topBar(coins),
+                      const SizedBox(height: 6),
+                      _sectionHeader(),
+                      const SizedBox(height: 10),
+                    ],
                     Expanded(
                       child: ListView.separated(
                         padding: const EdgeInsets.fromLTRB(10, 0, 10, 18),
@@ -845,3 +850,4 @@ class _BoardPreview extends StatelessWidget {
     return 0;
   }
 }
+

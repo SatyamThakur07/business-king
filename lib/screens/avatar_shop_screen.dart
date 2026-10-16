@@ -1,9 +1,11 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class AvatarShopScreen extends StatefulWidget {
-  const AvatarShopScreen({super.key});
+  final bool embedded;
+  const AvatarShopScreen({super.key, this.embedded = false});
 
   @override
   State<AvatarShopScreen> createState() => _AvatarShopScreenState();
@@ -162,7 +164,7 @@ class _AvatarShopScreenState extends State<AvatarShopScreen> {
       final data = snapshot.data() ?? <String, dynamic>{};
 
       if (!_isOwned(data, avatar.id)) {
-        _showMessage('Purchase this avatar first.');
+        _showMessage('Purchase this avatar businessking.');
         return;
       }
 
@@ -274,10 +276,10 @@ class _AvatarShopScreenState extends State<AvatarShopScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF8FD9FF),
+      backgroundColor: widget.embedded ? Colors.transparent : const Color(0xFF8FD9FF),
       body: Stack(
         children: [
-          Positioned.fill(
+          if (!widget.embedded) Positioned.fill(
             child: Image.asset(
               'assets/images/shop_bg.png',
               fit: BoxFit.cover,
@@ -296,6 +298,7 @@ class _AvatarShopScreenState extends State<AvatarShopScreen> {
             ),
           ),
           SafeArea(
+            top: !widget.embedded,
             child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: _playerStream(),
               builder: (context, snapshot) {
@@ -304,82 +307,84 @@ class _AvatarShopScreenState extends State<AvatarShopScreen> {
 
                 return Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 7),
-                      child: Row(
-                        children: [
-                          _roundButton(
-                            Icons.arrow_back_rounded,
-                                () => Navigator.pop(context),
-                          ),
-                          const SizedBox(width: 9),
-                          const Expanded(
-                            child: Text(
-                              'AVATAR',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                                shadows: [
-                                  Shadow(
-                                    color: Colors.black54,
-                                    blurRadius: 5,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          _currencyPill(
-                            Icons.monetization_on_rounded,
-                            '${(data['coins'] as num?)?.toInt() ?? 0}',
-                            gold,
-                          ),
-                          const SizedBox(width: 6),
-                          _currencyPill(
-                            Icons.diamond_rounded,
-                            '${(data['diamonds'] as num?)?.toInt() ?? 0}',
-                            const Color(0xFF55C8FF),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xEAF0FAFF),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: const Row(
+                    if (!widget.embedded) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 7),
+                        child: Row(
                           children: [
-                            Icon(
-                              Icons.person_rounded,
-                              color: darkBlue,
-                              size: 30,
+                            _roundButton(
+                              Icons.arrow_back_rounded,
+                                  () => Navigator.pop(context),
                             ),
-                            SizedBox(width: 9),
-                            Text(
-                              'AVATAR COLLECTION',
-                              style: TextStyle(
-                                color: darkBlue,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
+                            const SizedBox(width: 9),
+                            const Expanded(
+                              child: Text(
+                                'AVATAR',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w900,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black54,
+                                      blurRadius: 5,
+                                    ),
+                                  ],
+                                ),
                               ),
+                            ),
+                            _currencyPill(
+                              Icons.monetization_on_rounded,
+                              '${(data['coins'] as num?)?.toInt() ?? 0}',
+                              gold,
+                            ),
+                            const SizedBox(width: 6),
+                            _currencyPill(
+                              Icons.diamond_rounded,
+                              '${(data['diamonds'] as num?)?.toInt() ?? 0}',
+                              const Color(0xFF55C8FF),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xEAF0FAFF),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: Colors.white,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.person_rounded,
+                                color: darkBlue,
+                                size: 30,
+                              ),
+                              SizedBox(width: 9),
+                              Text(
+                                'AVATAR COLLECTION',
+                                style: TextStyle(
+                                  color: darkBlue,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     Expanded(
                       child: GridView.builder(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
@@ -633,3 +638,4 @@ class _AvatarProduct {
     required this.imagePath,
   });
 }
+

@@ -135,7 +135,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final email = _emailController.text.trim();
 
     if (email.isEmpty) {
-      _showMessage('Enter your registered email first.');
+      _showMessage('Enter your registered email businessking.');
       return;
     }
 
